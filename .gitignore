@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# Env
+.env
+.env.local
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Docker
+pgdata/
+
+# Modelo de embeddings (baixado no build)
+sentence-transformers/
+
+# Testes
+.pytest_cache/
+htmlcov/
+.coverage
+
+# Logs
+*.log

@@ -1,0 +1,37 @@
+version: "3.9"
+
+services:
+  # --- Banco de Dados ---
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: decorauto
+      POSTGRES_PASSWORD: decorauto
+      POSTGRES_DB: decorauto_ml_bot
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U decorauto"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # --- Aplicação ---
+  app:
+    build: .
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+asyncpg://decorauto:decorauto@postgres:5432/decorauto_ml_bot
+    volumes:
+      - ./src:/app/src  # Hot reload em dev
+
+volumes:
+  pgdata:

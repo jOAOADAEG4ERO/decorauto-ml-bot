@@ -1,0 +1,59 @@
+"""
+Configurações centralizadas do Decorauto ML Bot.
+Carrega variáveis do .env e valida campos obrigatórios.
+"""
+
+from pydantic_settings import BaseSettings
+from pydantic import Field, model_validator
+from functools import lru_cache
+
+
+class Settings(BaseSettings):
+    # --- Mercado Livre ---
+    ml_app_id: str = Field(..., description="App ID do Mercado Livre")
+    ml_client_secret: str = Field(..., description="Client Secret do ML")
+    ml_redirect_uri: str = Field(default="http://localhost:8000/auth/callback")
+    ml_seller_id: str = Field(..., description="Seller ID da conta Decorauto")
+
+    # --- Anthropic (Claude) ---
+    anthropic_api_key: str = Field(..., description="API Key da Anthropic")
+
+    # --- Banco de Dados ---
+    database_url: str = Field(
+        default="postgresql+asyncpg://decorauto:decorauto@localhost:5432/decorauto_ml_bot"
+    )
+
+    @model_validator(mode="after")
+    def fix_database_url(self):
+        """Converte URL do Render (postgres://) para SQLAlchemy async (postgresql+asyncpg://)."""
+        if self.database_url.startswith("postgres://"):
+            self.database_url = self.database_url.replace(
+                "postgres://", "postgresql+asyncpg://", 1
+            )
+        elif self.database_url.startswith("postgresql://"):
+            self.database_url = self.database_url.replace(
+                "postgresql://", "postgresql+asyncpg://", 1
+            )
+        return self
+
+    # --- Embeddings ---
+    embedding_model: str = Field(default="all-MiniLM-L6-v2")
+    similarity_threshold: float = Field(
+        default=0.88,
+        description="Limiar de similaridade para cache semântico (0-1)"
+    )
+
+    # --- App ---
+    app_env: str = Field(default="development")
+    app_port: int = Field(default=8000)
+    log_level: str = Field(default="info")
+
+    # --- Webhook ---
+    webhook_secret: str = Field(default="")
+
+    model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}
+
+
+@lru_cache()
+def get_settings() -> Settings:
+    return Settings()

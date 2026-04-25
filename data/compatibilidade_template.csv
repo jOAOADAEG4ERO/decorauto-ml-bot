@@ -1,0 +1,6 @@
+ml_item_id,titulo_produto,marca,modelo,ano_de,ano_ate,motor,variante,notas
+MLB0000000001,Filtro de Óleo Tecfil,Volkswagen,Gol,2008,2023,1.0,G5/G6/G7,
+MLB0000000001,Filtro de Óleo Tecfil,Volkswagen,Fox,2004,2021,1.0,,
+MLB0000000001,Filtro de Óleo Tecfil,Chevrolet,Onix,2012,2019,1.0/1.4,,
+MLB0000000002,Pastilha Freio Cobreq,Fiat,Argo,2017,2024,1.0/1.3,,
+MLB0000000002,Pastilha Freio Cobreq,Fiat,Cronos,2018,2024,1.3,,

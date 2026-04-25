@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Decorauto — Painel do Operador</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.9/babel.min.js"></script>
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #f8f9fb;
+      --card: #ffffff;
+      --border: #e5e7eb;
+      --text: #1a1a2e;
+      --text-muted: #6b7280;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --green: #059669;
+      --green-bg: #ecfdf5;
+      --amber: #d97706;
+      --amber-bg: #fffbeb;
+      --red: #dc2626;
+      --red-bg: #fef2f2;
+      --blue-bg: #eff6ff;
+      --radius: 10px;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    /* Header */
+    .header {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 16px 32px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+    .header-left { display: flex; align-items: center; gap: 12px; }
+    .header-logo {
+      width: 36px; height: 36px; background: var(--primary);
+      border-radius: 8px; display: flex; align-items: center;
+      justify-content: center; color: #fff; font-weight: 700; font-size: 14px;
+    }
+    .header-title { font-size: 18px; font-weight: 700; }
+    .header-subtitle { font-size: 12px; color: var(--text-muted); }
+    .header-status {
+      display: flex; align-items: center; gap: 8px;
+      font-size: 13px; color: var(--green);
+    }
+    .status-dot {
+      width: 8px; height: 8px; background: var(--green);
+      border-radius: 50%; animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+
+    /* Layout */
+    .container { max-width: 1200px; margin: 0 auto; padding: 24px 32px; }
+
+    /* Metrics */
+    .metrics-grid {
+      display: grid; grid-template-columns: repeat(4, 1fr);
+      gap: 16px; margin-bottom: 24px;
+    }
+    .metric-card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 20px;
+    }
+    .metric-label { font-size: 12px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; }
+    .metric-value { font-size: 28px; font-weight: 700; }
+    .metric-detail { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+    .metric-value.green { color: var(--green); }
+    .metric-value.amber { color: var(--amber); }
+    .metric-value.blue { color: var(--primary); }
+
+    /* Tabs */
+    .tabs {
+      display: flex; gap: 4px; margin-bottom: 20px;
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 4px;
+      width: fit-content;
+    }
+    .tab {
+      padding: 8px 20px; border-radius: 7px; border: none;
+      background: transparent; font-size: 13px; font-weight: 500;
+      color: var(--text-muted); cursor: pointer; transition: all 0.15s;
+    }
+    .tab:hover { color: var(--text); }
+    .tab.active { background: var(--primary); color: #fff; }
+    .tab .badge {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-width: 20px; height: 20px; border-radius: 10px;
+      font-size: 11px; font-weight: 600; margin-left: 6px; padding: 0 6px;
+    }
+    .tab.active .badge { background: rgba(255,255,255,0.25); color: #fff; }
+    .tab:not(.active) .badge { background: var(--border); color: var(--text-muted); }
+
+    /* Question List */
+    .question-list { display: flex; flex-direction: column; gap: 12px; }
+
+    .question-card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: var(--radius); overflow: hidden;
+      transition: box-shadow 0.15s;
+    }
+    .question-card:hover { box-shadow: 0 2px 12px rgba(0,0,0,0.06); }
+
+    .question-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 16px 20px; border-bottom: 1px solid var(--border);
+    }
+    .question-meta { display: flex; align-items: center; gap: 12px; }
+    .question-id { font-size: 12px; color: var(--text-muted); font-family: monospace; }
+    .question-time { font-size: 12px; color: var(--text-muted); }
+
+    .layer-badge {
+      font-size: 11px; font-weight: 600; padding: 3px 10px;
+      border-radius: 20px; text-transform: uppercase; letter-spacing: 0.3px;
+    }
+    .layer-cache { background: var(--green-bg); color: var(--green); }
+    .layer-rules { background: var(--blue-bg); color: var(--primary); }
+    .layer-ai { background: var(--amber-bg); color: var(--amber); }
+
+    .question-body { padding: 20px; }
+    .question-text {
+      font-size: 15px; font-weight: 500; margin-bottom: 16px;
+      padding: 12px 16px; background: var(--bg); border-radius: 8px;
+      border-left: 3px solid var(--primary);
+    }
+    .question-label { font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; }
+
+    .draft-text {
+      font-size: 14px; padding: 12px 16px; background: var(--green-bg);
+      border-radius: 8px; border-left: 3px solid var(--green); margin-bottom: 4px;
+    }
+
+    .confidence-bar {
+      display: flex; align-items: center; gap: 8px;
+      font-size: 12px; color: var(--text-muted); margin-top: 8px;
+    }
+    .confidence-track {
+      width: 80px; height: 4px; background: var(--border); border-radius: 2px;
+    }
+    .confidence-fill { height: 100%; border-radius: 2px; }
+
+    .question-actions {
+      display: flex; gap: 8px; padding: 16px 20px;
+      border-top: 1px solid var(--border); background: var(--bg);
+    }
+
+    .btn {
+      padding: 8px 20px; border-radius: 7px; border: 1px solid var(--border);
+      font-size: 13px; font-weight: 500; cursor: pointer;
+      transition: all 0.15s; display: flex; align-items: center; gap: 6px;
+      background: var(--card);
+    }
+    .btn:hover { border-color: #ccc; }
+    .btn-approve { background: var(--green); color: #fff; border-color: var(--green); }
+    .btn-approve:hover { background: #047857; }
+    .btn-reject { color: var(--red); }
+    .btn-reject:hover { background: var(--red-bg); border-color: var(--red); }
+    .btn-edit { color: var(--primary); }
+    .btn-edit:hover { background: var(--blue-bg); border-color: var(--primary); }
+
+    /* Edit modal */
+    .edit-area {
+      width: 100%; min-height: 80px; padding: 12px; border: 1px solid var(--border);
+      border-radius: 8px; font-size: 14px; font-family: inherit;
+      resize: vertical; margin: 12px 0; outline: none;
+    }
+    .edit-area:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37,99,235,0.1); }
+    .char-count { font-size: 12px; color: var(--text-muted); text-align: right; }
+    .char-count.over { color: var(--red); font-weight: 600; }
+
+    /* Empty state */
+    .empty-state {
+      text-align: center; padding: 60px 20px; color: var(--text-muted);
+    }
+    .empty-icon { font-size: 48px; margin-bottom: 16px; opacity: 0.3; }
+    .empty-title { font-size: 16px; font-weight: 600; color: var(--text); margin-bottom: 8px; }
+
+    /* Toast */
+    .toast {
+      position: fixed; bottom: 24px; right: 24px; padding: 12px 20px;
+      border-radius: 8px; font-size: 14px; font-weight: 500; color: #fff;
+      animation: slideIn 0.3s ease; z-index: 1000;
+    }
+    .toast-success { background: var(--green); }
+    .toast-error { background: var(--red); }
+    @keyframes slideIn { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+
+    /* Responsive */
+    @media (max-width: 768px) {
+      .metrics-grid { grid-template-columns: repeat(2, 1fr); }
+      .container { padding: 16px; }
+      .header { padding: 12px 16px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useCallback } = React;
+
+    // -----------------------------------------------------------------------
+    // Config
+    // -----------------------------------------------------------------------
+    const API_BASE = window.location.hostname === 'localhost'
+      ? 'http://localhost:8000'
+      : '';  // Em produção, mesmo domínio
+
+    // -----------------------------------------------------------------------
+    // API Client
+    // -----------------------------------------------------------------------
+    const api = {
+      async getQuestions(status = 'draft_ready') {
+        const res = await fetch(`${API_BASE}/panel/questions?status=${status}`);
+        if (!res.ok) throw new Error('Erro ao buscar perguntas');
+        return res.json();
+      },
+      async getDashboard() {
+        const res = await fetch(`${API_BASE}/panel/dashboard`);
+        if (!res.ok) throw new Error('Erro ao buscar métricas');
+        return res.json();
+      },
+      async approve(questionId, finalText, operator = 'operador') {
+        const body = { operator_name: operator };
+        if (finalText) body.final_text = finalText;
+        const res = await fetch(`${API_BASE}/panel/questions/${questionId}/approve`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        if (!res.ok) throw new Error('Erro ao aprovar resposta');
+        return res.json();
+      },
+      async reject(questionId) {
+        const res = await fetch(`${API_BASE}/panel/questions/${questionId}/reject`, {
+          method: 'POST',
+        });
+        if (!res.ok) throw new Error('Erro ao rejeitar');
+        return res.json();
+      },
+    };
+
+    // -----------------------------------------------------------------------
+    // Components
+    // -----------------------------------------------------------------------
+
+    function Header({ metrics }) {
+      return (
+        <header className="header">
+          <div className="header-left">
+            <div className="header-logo">DA</div>
+            <div>
+              <div className="header-title">Decorauto</div>
+              <div className="header-subtitle">Painel de Respostas — Mercado Livre</div>
+            </div>
+          </div>
+          <div className="header-status">
+            <span className="status-dot"></span>
+            Conectado
+          </div>
+        </header>
+      );
+    }
+
+    function MetricsGrid({ metrics }) {
+      if (!metrics) return null;
+      return (
+        <div className="metrics-grid">
+          <div className="metric-card">
+            <div className="metric-label">Perguntas Hoje</div>
+            <div className="metric-value">{metrics.total_today}</div>
+            <div className="metric-detail">{metrics.pending} pendentes</div>
+          </div>
+          <div className="metric-card">
+            <div className="metric-label">Respondidas</div>
+            <div className="metric-value green">{metrics.sent}</div>
+            <div className="metric-detail">
+              {metrics.total_today > 0
+                ? Math.round((metrics.sent / metrics.total_today) * 100)
+                : 0}% do total
+            </div>
+          </div>
+          <div className="metric-card">
+            <div className="metric-label">Cache Semântico</div>
+            <div className="metric-value blue">{metrics.cache_hits}</div>
+            <div className="metric-detail">{metrics.cache_size} respostas no cache</div>
+          </div>
+          <div className="metric-card">
+            <div className="metric-label">Resolução</div>
+            <div className="metric-value amber">
+              {metrics.total_today > 0
+                ? Math.round(((metrics.cache_hits + metrics.rules_hits) / metrics.total_today) * 100)
+                : 0}%
+            </div>
+            <div className="metric-detail">sem custo de IA</div>
+          </div>
+        </div>
+      );
+    }
+
+    function LayerBadge({ layer }) {
+      const labels = { cache: 'Cache', rules: 'Regras', ai: 'IA' };
+      const cls = `layer-badge layer-${layer}`;
+      return <span className={cls}>{labels[layer] || layer}</span>;
+    }
+
+    function ConfidenceBar({ confidence }) {
+      const pct = Math.round(confidence * 100);
+      const color = pct >= 85 ? 'var(--green)' : pct >= 60 ? 'var(--amber)' : 'var(--red)';
+      return (
+        <div className="confidence-bar">
+          <span>Confiança: {pct}%</span>
+          <div className="confidence-track">
+            <div className="confidence-fill" style={{ width: `${pct}%`, background: color }}></div>
+          </div>
+        </div>
+      );
+    }
+
+    function QuestionCard({ question, onApprove, onReject }) {
+      const [editing, setEditing] = useState(false);
+      const [editText, setEditText] = useState(question.draft_text || '');
+      const [loading, setLoading] = useState(false);
+
+      const handleApprove = async (customText) => {
+        setLoading(true);
+        try {
+          await onApprove(question.id, customText);
+        } finally {
+          setLoading(false);
+          setEditing(false);
+        }
+      };
+
+      const handleReject = async () => {
+        setLoading(true);
+        try {
+          await onReject(question.id);
+        } finally {
+          setLoading(false);
+        }
+      };
+
+      const timeAgo = (dateStr) => {
+        const diff = Date.now() - new Date(dateStr).getTime();
+        const mins = Math.floor(diff / 60000);
+        if (mins < 1) return 'agora';
+        if (mins < 60) return `${mins}min atrás`;
+        const hrs = Math.floor(mins / 60);
+        if (hrs < 24) return `${hrs}h atrás`;
+        return `${Math.floor(hrs / 24)}d atrás`;
+      };
+
+      const charCount = editText.length;
+      const isOverLimit = charCount > 2000;
+
+      return (
+        <div className="question-card">
+          <div className="question-header">
+            <div className="question-meta">
+              <span className="question-id">#{question.ml_question_id}</span>
+              <span className="question-id">{question.ml_item_id}</span>
+              <span className="question-time">{timeAgo(question.received_at)}</span>
+            </div>
+            {question.resolution_layer && <LayerBadge layer={question.resolution_layer} />}
+          </div>
+
+          <div className="question-body">
+            <div className="question-label">Pergunta do comprador</div>
+            <div className="question-text">{question.text}</div>
+
+            <div className="question-label">Resposta sugerida</div>
+            {editing ? (
+              <div>
+                <textarea
+                  className="edit-area"
+                  value={editText}
+                  onChange={(e) => setEditText(e.target.value)}
+                  autoFocus
+                />
+                <div className={`char-count ${isOverLimit ? 'over' : ''}`}>
+                  {charCount}/2000 caracteres
+                </div>
+              </div>
+            ) : (
+              <div className="draft-text">{question.draft_text}</div>
+            )}
+
+            {question.confidence != null && <ConfidenceBar confidence={question.confidence} />}
+          </div>
+
+          <div className="question-actions">
+            {editing ? (
+              <>
+                <button
+                  className="btn btn-approve"
+                  onClick={() => handleApprove(editText)}
+                  disabled={loading || isOverLimit}
+                >
+                  <i className="fas fa-check"></i>
+                  {loading ? 'Enviando...' : 'Salvar e Enviar'}
+                </button>
+                <button className="btn" onClick={() => { setEditing(false); setEditText(question.draft_text); }}>
+                  Cancelar
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  className="btn btn-approve"
+                  onClick={() => handleApprove(null)}
+                  disabled={loading}
+                >
+                  <i className="fas fa-check"></i>
+                  {loading ? 'Enviando...' : 'Aprovar'}
+                </button>
+                <button className="btn btn-edit" onClick={() => setEditing(true)}>
+                  <i className="fas fa-pen"></i> Editar
+                </button>
+                <button className="btn btn-reject" onClick={handleReject} disabled={loading}>
+                  <i className="fas fa-times"></i> Rejeitar
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    function EmptyState({ tab }) {
+      const messages = {
+        draft_ready: { icon: 'fa-inbox', title: 'Nenhuma pergunta pendente', subtitle: 'Novas perguntas aparecerão aqui automaticamente.' },
+        sent: { icon: 'fa-paper-plane', title: 'Nenhuma resposta enviada hoje', subtitle: 'As respostas aprovadas aparecerão aqui.' },
+        rejected: { icon: 'fa-ban', title: 'Nenhuma resposta rejeitada', subtitle: 'Respostas rejeitadas aparecerão aqui.' },
+      };
+      const msg = messages[tab] || messages.draft_ready;
+      return (
+        <div className="empty-state">
+          <div className="empty-icon"><i className={`fas ${msg.icon}`}></i></div>
+          <div className="empty-title">{msg.title}</div>
+          <div>{msg.subtitle}</div>
+        </div>
+      );
+    }
+
+    function Toast({ message, type, onClose }) {
+      useEffect(() => {
+        const timer = setTimeout(onClose, 3000);
+        return () => clearTimeout(timer);
+      }, [onClose]);
+      return <div className={`toast toast-${type}`}>{message}</div>;
+    }
+
+    // -----------------------------------------------------------------------
+    // App
+    // -----------------------------------------------------------------------
+
+    function App() {
+      const [questions, setQuestions] = useState([]);
+      const [metrics, setMetrics] = useState(null);
+      const [activeTab, setActiveTab] = useState('draft_ready');
+      const [toast, setToast] = useState(null);
+      const [counts, setCounts] = useState({ draft_ready: 0, sent: 0, rejected: 0 });
+
+      const showToast = (message, type = 'success') => {
+        setToast({ message, type });
+      };
+
+      const loadData = useCallback(async () => {
+        try {
+          const [questionsData, metricsData] = await Promise.all([
+            api.getQuestions(activeTab),
+            api.getDashboard(),
+          ]);
+          setQuestions(questionsData);
+          setMetrics(metricsData);
+          setCounts(prev => ({ ...prev, [activeTab]: questionsData.length }));
+        } catch (err) {
+          console.error('Erro ao carregar dados:', err);
+          // Em dev, mostrar dados de exemplo
+          setQuestions(DEMO_QUESTIONS.filter(q => q.status === activeTab));
+          setMetrics(DEMO_METRICS);
+          setCounts({ draft_ready: 3, sent: 12, rejected: 1 });
+        }
+      }, [activeTab]);
+
+      useEffect(() => {
+        loadData();
+        const interval = setInterval(loadData, 10000); // Atualizar a cada 10s
+        return () => clearInterval(interval);
+      }, [loadData]);
+
+      const handleApprove = async (questionId, finalText) => {
+        try {
+          await api.approve(questionId, finalText);
+          showToast('Resposta aprovada e enviada!');
+          loadData();
+        } catch {
+          showToast('Erro ao enviar resposta', 'error');
+        }
+      };
+
+      const handleReject = async (questionId) => {
+        try {
+          await api.reject(questionId);
+          showToast('Resposta rejeitada');
+          loadData();
+        } catch {
+          showToast('Erro ao rejeitar', 'error');
+        }
+      };
+
+      const tabs = [
+        { key: 'draft_ready', label: 'Pendentes', count: counts.draft_ready },
+        { key: 'sent', label: 'Enviadas', count: counts.sent },
+        { key: 'rejected', label: 'Rejeitadas', count: counts.rejected },
+      ];
+
+      return (
+        <div>
+          <Header metrics={metrics} />
+          <div className="container">
+            <MetricsGrid metrics={metrics} />
+
+            <div className="tabs">
+              {tabs.map(tab => (
+                <button
+                  key={tab.key}
+                  className={`tab ${activeTab === tab.key ? 'active' : ''}`}
+                  onClick={() => setActiveTab(tab.key)}
+                >
+                  {tab.label}
+                  <span className="badge">{tab.count}</span>
+                </button>
+              ))}
+            </div>
+
+            <div className="question-list">
+              {questions.length === 0 ? (
+                <EmptyState tab={activeTab} />
+              ) : (
+                questions.map(q => (
+                  <QuestionCard
+                    key={q.id}
+                    question={q}
+                    onApprove={handleApprove}
+                    onReject={handleReject}
+                  />
+                ))
+              )}
+            </div>
+          </div>
+
+          {toast && (
+            <Toast
+              message={toast.message}
+              type={toast.type}
+              onClose={() => setToast(null)}
+            />
+          )}
+        </div>
+      );
+    }
+
+    // -----------------------------------------------------------------------
+    // Demo data (usado quando API não está disponível)
+    // -----------------------------------------------------------------------
+
+    const DEMO_QUESTIONS = [
+      {
+        id: 1, ml_question_id: 48291053, ml_item_id: 'MLB3456789012',
+        text: 'Esse filtro de óleo serve no Gol G6 2018 1.0?',
+        status: 'draft_ready', resolution_layer: 'rules', confidence: 0.95,
+        draft_text: 'Olá! Sim, este produto é compatível com Volkswagen Gol 2014 a 2020. Motor 1.0. Qualquer dúvida estamos à disposição!',
+        received_at: new Date(Date.now() - 300000).toISOString(),
+      },
+      {
+        id: 2, ml_question_id: 48291054, ml_item_id: 'MLB3456789013',
+        text: 'Vem com nota fiscal? Qual a garantia?',
+        status: 'draft_ready', resolution_layer: 'cache', confidence: 0.92,
+        draft_text: 'Olá! Sim, emitimos nota fiscal em todas as vendas. A garantia deste produto é de 3 meses contra defeito de fabricação. Qualquer dúvida estamos à disposição!',
+        received_at: new Date(Date.now() - 600000).toISOString(),
+      },
+      {
+        id: 3, ml_question_id: 48291055, ml_item_id: 'MLB3456789014',
+        text: 'Esse amortecedor é original ou paralelo? Qual a procedência?',
+        status: 'draft_ready', resolution_layer: 'ai', confidence: 0.78,
+        draft_text: 'Olá! Este amortecedor é da marca Cofap, fabricante nacional de primeira linha. Não é original de montadora, mas é equivalente em qualidade e especificações. Qualquer dúvida estamos à disposição!',
+        received_at: new Date(Date.now() - 1200000).toISOString(),
+      },
+    ];
+
+    const DEMO_METRICS = {
+      total_today: 18, pending: 3, sent: 14,
+      cache_hits: 11, rules_hits: 4, ai_hits: 3,
+      avg_confidence: 0.89, cache_size: 247,
+    };
+
+    // -----------------------------------------------------------------------
+    // Mount
+    // -----------------------------------------------------------------------
+    ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+  </script>
+</body>
+</html>
