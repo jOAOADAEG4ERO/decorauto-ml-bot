@@ -56,10 +56,17 @@
     }
     .header-title { font-size: 18px; font-weight: 700; }
     .header-subtitle { font-size: 12px; color: var(--text-muted); }
+    .header-right { display: flex; align-items: center; gap: 16px; }
     .header-status {
       display: flex; align-items: center; gap: 8px;
       font-size: 13px; color: var(--green);
     }
+    .last-checked {
+      font-size: 12px; color: var(--text-muted);
+      display: flex; align-items: center; gap: 6px;
+    }
+    .last-checked i { font-size: 11px; }
+    .last-checked.stale { color: var(--amber); }
     .status-dot {
       width: 8px; height: 8px; background: var(--green);
       border-radius: 50%; animation: pulse 2s infinite;
@@ -216,7 +223,7 @@
   <div id="root"></div>
 
   <script type="text/babel">
-    const { useState, useEffect, useCallback } = React;
+    const { useState, useEffect, useCallback, useRef } = React;
 
     // -----------------------------------------------------------------------
     // Config
@@ -263,7 +270,27 @@
     // Components
     // -----------------------------------------------------------------------
 
-    function Header({ metrics }) {
+    function useTimeAgoTick(timestamp) {
+      const [, setTick] = useState(0);
+      useEffect(() => {
+        if (!timestamp) return;
+        const id = setInterval(() => setTick(t => t + 1), 1000);
+        return () => clearInterval(id);
+      }, [timestamp]);
+
+      if (!timestamp) return null;
+      const diff = Math.floor((Date.now() - timestamp) / 1000);
+      if (diff < 5) return 'agora';
+      if (diff < 60) return `há ${diff}s`;
+      const mins = Math.floor(diff / 60);
+      if (mins < 60) return `há ${mins}min`;
+      return `há ${Math.floor(mins / 60)}h`;
+    }
+
+    function Header({ lastChecked, connectionOk }) {
+      const agoText = useTimeAgoTick(lastChecked);
+      const isStale = lastChecked && (Date.now() - lastChecked) > 30000;
+
       return (
         <header className="header">
           <div className="header-left">
@@ -273,9 +300,17 @@
               <div className="header-subtitle">Painel de Respostas — Mercado Livre</div>
             </div>
           </div>
-          <div className="header-status">
-            <span className="status-dot"></span>
-            Conectado
+          <div className="header-right">
+            {agoText && (
+              <div className={`last-checked ${isStale ? 'stale' : ''}`}>
+                <i className={`fas ${isStale ? 'fa-exclamation-triangle' : 'fa-sync-alt'}`}></i>
+                Verificado {agoText}
+              </div>
+            )}
+            <div className={`header-status`} style={{ color: connectionOk ? 'var(--green)' : 'var(--red)' }}>
+              <span className="status-dot" style={{ background: connectionOk ? 'var(--green)' : 'var(--red)' }}></span>
+              {connectionOk ? 'Conectado' : 'Sem conexão'}
+            </div>
           </div>
         </header>
       );
@@ -480,6 +515,8 @@
       const [activeTab, setActiveTab] = useState('draft_ready');
       const [toast, setToast] = useState(null);
       const [counts, setCounts] = useState({ draft_ready: 0, sent: 0, rejected: 0 });
+      const [lastChecked, setLastChecked] = useState(null);
+      const [connectionOk, setConnectionOk] = useState(true);
 
       const showToast = (message, type = 'success') => {
         setToast({ message, type });
@@ -494,12 +531,12 @@
           setQuestions(questionsData);
           setMetrics(metricsData);
           setCounts(prev => ({ ...prev, [activeTab]: questionsData.length }));
+          setLastChecked(Date.now());
+          setConnectionOk(true);
         } catch (err) {
           console.error('Erro ao carregar dados:', err);
-          // Em dev, mostrar dados de exemplo
-          setQuestions(DEMO_QUESTIONS.filter(q => q.status === activeTab));
-          setMetrics(DEMO_METRICS);
-          setCounts({ draft_ready: 3, sent: 12, rejected: 1 });
+          setConnectionOk(false);
+          setLastChecked(Date.now());
         }
       }, [activeTab]);
 
@@ -537,7 +574,7 @@
 
       return (
         <div>
-          <Header metrics={metrics} />
+          <Header lastChecked={lastChecked} connectionOk={connectionOk} />
           <div className="container">
             <MetricsGrid metrics={metrics} />
 
@@ -585,35 +622,7 @@
     // Demo data (usado quando API não está disponível)
     // -----------------------------------------------------------------------
 
-    const DEMO_QUESTIONS = [
-      {
-        id: 1, ml_question_id: 48291053, ml_item_id: 'MLB3456789012',
-        text: 'Esse filtro de óleo serve no Gol G6 2018 1.0?',
-        status: 'draft_ready', resolution_layer: 'rules', confidence: 0.95,
-        draft_text: 'Olá! Sim, este produto é compatível com Volkswagen Gol 2014 a 2020. Motor 1.0. Qualquer dúvida estamos à disposição!',
-        received_at: new Date(Date.now() - 300000).toISOString(),
-      },
-      {
-        id: 2, ml_question_id: 48291054, ml_item_id: 'MLB3456789013',
-        text: 'Vem com nota fiscal? Qual a garantia?',
-        status: 'draft_ready', resolution_layer: 'cache', confidence: 0.92,
-        draft_text: 'Olá! Sim, emitimos nota fiscal em todas as vendas. A garantia deste produto é de 3 meses contra defeito de fabricação. Qualquer dúvida estamos à disposição!',
-        received_at: new Date(Date.now() - 600000).toISOString(),
-      },
-      {
-        id: 3, ml_question_id: 48291055, ml_item_id: 'MLB3456789014',
-        text: 'Esse amortecedor é original ou paralelo? Qual a procedência?',
-        status: 'draft_ready', resolution_layer: 'ai', confidence: 0.78,
-        draft_text: 'Olá! Este amortecedor é da marca Cofap, fabricante nacional de primeira linha. Não é original de montadora, mas é equivalente em qualidade e especificações. Qualquer dúvida estamos à disposição!',
-        received_at: new Date(Date.now() - 1200000).toISOString(),
-      },
-    ];
-
-    const DEMO_METRICS = {
-      total_today: 18, pending: 3, sent: 14,
-      cache_hits: 11, rules_hits: 4, ai_hits: 3,
-      avg_confidence: 0.89, cache_size: 247,
-    };
+    // Demo data removido — painel mostra apenas dados reais da API
 
     // -----------------------------------------------------------------------
     // Mount
