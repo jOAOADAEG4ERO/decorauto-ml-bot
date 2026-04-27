@@ -17,6 +17,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from src.config import get_settings
 from src.database.connection import init_db
+from src.database.token_store import OAuthToken  # noqa: F401 — registra model antes do create_all
 from src.mercadolivre.webhooks import router as webhooks_router
 from src.mercadolivre.auth import get_auth_url, exchange_code, load_saved_tokens, _token_store
 from src.panel.routes import router as panel_router
