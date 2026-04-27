@@ -51,6 +51,17 @@ class Settings(BaseSettings):
     # --- Webhook ---
     webhook_secret: str = Field(default="")
 
+    # --- WhatsApp Notifications ---
+    whatsapp_enabled: bool = Field(default=False, description="Ativar notificações WhatsApp")
+    whatsapp_provider: str = Field(
+        default="callmebot",
+        description="Provedor: callmebot, evolution, z-api, webhook"
+    )
+    whatsapp_phone: str = Field(default="", description="Número do operador (ex: 5511999999999)")
+    whatsapp_api_key: str = Field(default="", description="API key do provedor WhatsApp")
+    whatsapp_api_url: str = Field(default="", description="URL base da API (para evolution/webhook)")
+    whatsapp_instance: str = Field(default="", description="ID da instância (evolution/z-api)")
+
     model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}
 
 

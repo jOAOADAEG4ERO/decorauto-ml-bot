@@ -8,6 +8,7 @@ API FastAPI que:
 """
 
 import asyncio
+import time
 import logging
 from contextlib import asynccontextmanager
 
@@ -17,7 +18,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from src.config import get_settings
 from src.database.connection import init_db
 from src.mercadolivre.webhooks import router as webhooks_router
-from src.mercadolivre.auth import get_auth_url, exchange_code, load_saved_tokens
+from src.mercadolivre.auth import get_auth_url, exchange_code, load_saved_tokens, _token_store
 from src.panel.routes import router as panel_router
 from src.panel.serve_frontend import router as frontend_router
 from src.mercadolivre.polling import start_polling
@@ -68,13 +69,13 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Decorauto ML Bot",
     description="Automação inteligente de respostas a perguntas do Mercado Livre",
-    version="1.0.0",
+    version="2.0.0",
     lifespan=lifespan,
 )
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # Em produção, restringir ao domínio do painel
+    allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -104,9 +105,48 @@ async def auth_callback(code: str):
 
 
 # ---------------------------------------------------------------------------
-# Health check
+# Health check + Diagnóstico
 # ---------------------------------------------------------------------------
 
 @app.get("/health")
 async def health():
-    return {"status": "ok", "service": "decorauto-ml-bot"}
+    return {"status": "ok", "service": "decorauto-ml-bot", "version": "2.0.0"}
+
+
+@app.get("/diagnostico")
+async def diagnostico():
+    """Endpoint de diagnóstico — verifica OAuth, banco, e configuração."""
+    settings = get_settings()
+    now = time.time()
+
+    has_token = bool(_token_store.access_token)
+    token_expired = now >= _token_store.expires_at if has_token else None
+    token_expires_in = int(_token_store.expires_at - now) if has_token else None
+
+    # Verificar tokens no banco
+    db_tokens = False
+    try:
+        from src.database.token_store import load_tokens
+        saved = await load_tokens()
+        db_tokens = saved is not None
+    except Exception as e:
+        db_tokens = f"erro: {str(e)[:100]}"
+
+    return {
+        "oauth": {
+            "token_em_memoria": has_token,
+            "token_expirado": token_expired,
+            "expira_em_segundos": token_expires_in,
+            "token_no_banco": db_tokens,
+        },
+        "config": {
+            "ml_app_id": settings.ml_app_id,
+            "ml_seller_id": settings.ml_seller_id,
+            "redirect_uri": settings.ml_redirect_uri,
+            "whatsapp_enabled": settings.whatsapp_enabled,
+        },
+        "dica": (
+            "Se token_em_memoria=false, acesse /auth/login e siga o fluxo OAuth. "
+            "Se token_expirado=true, o sistema tenta renovar automaticamente."
+        ),
+    }

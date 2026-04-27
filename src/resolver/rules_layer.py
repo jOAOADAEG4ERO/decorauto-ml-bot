@@ -1,90 +1,149 @@
 """
-Camada 2 — Regras + Banco de Dados.
+Camada 2 — Regras FAQ.
 
-Resolve perguntas de compatibilidade ("serve no Gol 2018?") usando
-a tabela de compatibilidade, sem chamar nenhuma IA.
+Resolve perguntas genéricas e recorrentes que não dependem do produto
+específico: garantia, nota fiscal, prazo de entrega, formas de pagamento, etc.
 
-Resolve ~25% das perguntas (custo: R$0).
+Para produtos artesanais/customizáveis, as perguntas sobre viabilidade
+de customização, materiais e produtos semelhantes vão para a Camada 3 (IA),
+que analisa o contexto do anúncio.
+
+Resolve ~20-25% das perguntas (custo: R$0).
 """
 
 import re
 import logging
-from sqlalchemy import select, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.database.models import Product, ProductCompatibility
+from src.database.models import Product
 
 logger = logging.getLogger(__name__)
 
+
 # ---------------------------------------------------------------------------
-# Padrões comuns de perguntas de compatibilidade
+# Regras FAQ — perguntas genéricas com respostas padrão
 # ---------------------------------------------------------------------------
 
-COMPATIBILITY_PATTERNS = [
-    r"(?:serve|cabe|encaixa|funciona|compat[íi]vel|adapta)\s+(?:n[oa]|para|no\s+meu|em)\s+(.+)",
-    r"(?:tenho|meu|possuo)\s+(?:um|uma)?\s*(.+?)[\.,\?]?\s*(?:serve|funciona|encaixa|cabe)",
-    r"(?:para|pro|pra)\s+(.+?)[\s,]*(?:serve|funciona|\?)",
+FAQ_RULES = [
+    {
+        "patterns": [
+            r"nota\s+fiscal",
+            r"emite\s+nota",
+            r"nfe",
+            r"nf[\s\-]?e",
+        ],
+        "answer": (
+            "Olá! Sim, emitimos nota fiscal em todas as vendas. "
+            "Qualquer dúvida estamos à disposição!"
+        ),
+        "confidence": 0.98,
+    },
+    {
+        "patterns": [
+            r"garantia",
+            r"defeito",
+            r"veio\s+(?:com\s+)?problema",
+            r"troca[r]?\s+(?:se|caso)",
+        ],
+        "answer": (
+            "Olá! Nossos produtos possuem garantia contra defeitos de fabricação "
+            "conforme descrito no anúncio. Caso receba com algum problema, "
+            "entre em contato que resolvemos. Qualquer dúvida estamos à disposição!"
+        ),
+        "confidence": 0.95,
+    },
+    {
+        "patterns": [
+            r"prazo\s+(?:de\s+)?(?:entrega|envio)",
+            r"quanto\s+(?:tempo|dias?).*(?:chega|entrega|envio|demora)",
+            r"demora\s+(?:muito|quanto).*(?:chega|entrega)",
+            r"quando\s+(?:chega|recebo|envia)",
+        ],
+        "answer": (
+            "Olá! O prazo de entrega é calculado automaticamente pelo Mercado Livre "
+            "conforme seu CEP. Após a confirmação do pagamento, despachamos o mais "
+            "rápido possível. Qualquer dúvida estamos à disposição!"
+        ),
+        "confidence": 0.95,
+    },
+    {
+        "patterns": [
+            r"frete\s+gr[áa]tis",
+            r"valor\s+(?:do\s+)?frete",
+            r"quanto\s+(?:custa|fica|sai).*frete",
+            r"frete\s+(?:quanto|custa|fica)",
+        ],
+        "answer": (
+            "Olá! O valor do frete é calculado automaticamente pelo Mercado Livre "
+            "conforme seu endereço. Basta inserir seu CEP na página do anúncio "
+            "para ver o custo e o prazo. Qualquer dúvida estamos à disposição!"
+        ),
+        "confidence": 0.95,
+    },
+    {
+        "patterns": [
+            r"parcela[r]?",
+            r"forma.*pagamento",
+            r"paga.*cart[aã]o",
+            r"aceita.*(?:pix|boleto|cart[aã]o)",
+            r"(?:pix|boleto|cart[aã]o).*aceita",
+            r"quantas\s+vezes",
+        ],
+        "answer": (
+            "Olá! Aceitamos todas as formas de pagamento disponíveis no Mercado Livre: "
+            "cartão de crédito (com parcelamento), boleto, Pix e saldo em conta. "
+            "Qualquer dúvida estamos à disposição!"
+        ),
+        "confidence": 0.95,
+    },
+    {
+        "patterns": [
+            r"pronta\s+entrega",
+            r"tem\s+(?:em\s+)?estoque",
+            r"(?:disponível|disponivel)\s+(?:para|pra)",
+            r"tem\s+(?:pronto|disponível|disponivel)",
+        ],
+        "answer": (
+            "Olá! A disponibilidade está indicada no anúncio. Se o anúncio está ativo, "
+            "temos disponível ou produzimos sob encomenda. Pode comprar que entraremos em "
+            "contato caso precise de algum detalhe. Qualquer dúvida estamos à disposição!"
+        ),
+        "confidence": 0.90,
+    },
+    {
+        "patterns": [
+            r"(?:desconto|descontinho)",
+            r"menor\s+(?:pre[çc]o|valor)",
+            r"(?:pre[çc]o|valor)\s+(?:menor|melhor)",
+            r"faz\s+(?:por\s+)?(?:menos|quanto)",
+            r"negocia[r]?",
+        ],
+        "answer": (
+            "Olá! Nossos preços já estão no melhor valor possível para a qualidade "
+            "que oferecemos. Para compras em maior quantidade, podemos avaliar "
+            "condições especiais. Qualquer dúvida estamos à disposição!"
+        ),
+        "confidence": 0.90,
+    },
 ]
 
-# Marcas conhecidas para extração
-KNOWN_BRANDS = [
-    "volkswagen", "vw", "gol", "chevrolet", "gm", "fiat", "ford",
-    "hyundai", "honda", "toyota", "renault", "nissan", "jeep",
-    "peugeot", "citroen", "mitsubishi", "kia", "bmw", "mercedes",
-    "audi", "volvo", "chery", "jac", "lifan", "caoa",
-]
 
-BRAND_ALIASES = {
-    "vw": "volkswagen", "gm": "chevrolet",
-}
-
-
-def _extract_vehicle_info(text: str) -> dict | None:
+def try_rules_sync(question_text: str) -> tuple[str | None, float]:
     """
-    Tenta extrair marca, modelo e ano de um texto de pergunta.
+    Tenta resolver a pergunta usando regras FAQ.
 
-    Ex: "Serve no Gol G6 2018?" -> {brand: "volkswagen", model: "gol", year: 2018}
+    Returns:
+        (resposta, confiança) ou (None, 0.0)
     """
-    text_lower = text.lower().strip()
+    text_lower = question_text.lower().strip()
 
-    # Tentar match com padrões de compatibilidade
-    vehicle_part = None
-    for pattern in COMPATIBILITY_PATTERNS:
-        match = re.search(pattern, text_lower)
-        if match:
-            vehicle_part = match.group(1).strip()
-            break
+    for rule in FAQ_RULES:
+        for pattern in rule["patterns"]:
+            if re.search(pattern, text_lower):
+                logger.info(f"FAQ match: {pattern!r}")
+                return rule["answer"], rule["confidence"]
 
-    if not vehicle_part:
-        return None
-
-    # Extrair ano (4 dígitos entre 1990 e 2030)
-    year_match = re.search(r"\b(19\d{2}|20[0-3]\d)\b", vehicle_part)
-    year = int(year_match.group(1)) if year_match else None
-
-    # Extrair marca
-    brand = None
-    for b in KNOWN_BRANDS:
-        if b in vehicle_part:
-            brand = BRAND_ALIASES.get(b, b)
-            break
-
-    # O que sobra (tirando marca e ano) é o modelo
-    model_part = vehicle_part
-    if year_match:
-        model_part = model_part.replace(year_match.group(0), "")
-    if brand:
-        # Remover a marca original (não o alias)
-        for b in KNOWN_BRANDS:
-            if b in model_part:
-                model_part = model_part.replace(b, "")
-                break
-    model = model_part.strip(" ,.-/")
-
-    if not model and not brand:
-        return None
-
-    return {"brand": brand, "model": model or None, "year": year}
+    return None, 0.0
 
 
 async def try_rules(
@@ -93,69 +152,11 @@ async def try_rules(
     db: AsyncSession,
 ) -> str | None:
     """
-    Tenta resolver a pergunta usando regras + banco de compatibilidade.
+    Tenta resolver a pergunta usando regras FAQ.
+    Mantém a assinatura async para compatibilidade com o pipeline.
 
     Returns:
         Texto da resposta ou None se não conseguir resolver
     """
-    vehicle = _extract_vehicle_info(question_text)
-
-    if not vehicle:
-        return None
-
-    logger.info(f"Veículo extraído: {vehicle}")
-
-    # Montar query de compatibilidade
-    filters = [ProductCompatibility.product_id == product.id]
-
-    if vehicle.get("brand"):
-        filters.append(
-            ProductCompatibility.brand.ilike(f"%{vehicle['brand']}%")
-        )
-    if vehicle.get("model"):
-        filters.append(
-            ProductCompatibility.model.ilike(f"%{vehicle['model']}%")
-        )
-
-    result = await db.execute(
-        select(ProductCompatibility).where(and_(*filters))
-    )
-    compatibilities = result.scalars().all()
-
-    if not compatibilities:
-        # Sem dados de compatibilidade — não podemos afirmar nada
-        # Deixar para a camada de IA
-        return None
-
-    # Verificar se o ano está no range
-    year = vehicle.get("year")
-    if year:
-        matching = [
-            c for c in compatibilities
-            if c.year_from <= year <= c.year_to
-        ]
-    else:
-        matching = compatibilities
-
-    if matching:
-        c = matching[0]
-        year_range = f"{c.year_from} a {c.year_to}"
-        resp = (
-            f"Olá! Sim, este produto é compatível com "
-            f"{c.brand.title()} {c.model.title()} {year_range}."
-        )
-        if c.engine:
-            resp += f" Motor {c.engine}."
-        if c.notes:
-            resp += f" {c.notes}"
-        resp += " Qualquer dúvida estamos à disposição!"
-        return resp
-    else:
-        # Existe no banco mas o ano não bate
-        c = compatibilities[0]
-        return (
-            f"Olá! Infelizmente este produto é compatível com "
-            f"{c.brand.title()} {c.model.title()} apenas nos anos "
-            f"{c.year_from} a {c.year_to}. "
-            f"Se precisar de ajuda para encontrar a peça certa, estamos à disposição!"
-        )
+    answer, _ = try_rules_sync(question_text)
+    return answer

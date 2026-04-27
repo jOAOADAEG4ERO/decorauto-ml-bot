@@ -1,116 +1,131 @@
 """
-Testes da Camada 2 — Regras + Extração de Veículo.
+Testes da Camada 2 — Regras FAQ.
 
-Testa se o parser reconhece os padrões mais comuns de perguntas
-de compatibilidade que compradores fazem no Mercado Livre.
+Testa se as regras FAQ reconhecem perguntas genéricas recorrentes
+e retornam respostas padrão adequadas.
 """
 
 import pytest
-from src.resolver.rules_layer import _extract_vehicle_info
+from src.resolver.rules_layer import try_rules_sync
 
 
-# ---------------------------------------------------------------------------
-# Testes de extração de veículo
-# ---------------------------------------------------------------------------
-
-class TestExtractVehicle:
-    """Testa extração de marca, modelo e ano de perguntas reais."""
-
-    def test_serve_no_gol_2018(self):
-        result = _extract_vehicle_info("Serve no Gol 2018?")
-        assert result is not None
-        assert result["model"] is not None
-        assert "gol" in result["model"].lower()
-        assert result["year"] == 2018
-
-    def test_compativel_com_civic(self):
-        result = _extract_vehicle_info("É compatível com Honda Civic 2020?")
-        assert result is not None
-        assert result["brand"] == "honda"
-        assert result["year"] == 2020
-
-    def test_funciona_no_onix(self):
-        result = _extract_vehicle_info("Funciona no Chevrolet Onix 2019?")
-        assert result is not None
-        assert result["brand"] == "chevrolet"
-        assert result["year"] == 2019
-
-    def test_tenho_um_gol(self):
-        result = _extract_vehicle_info("Tenho um Gol 2017, serve?")
-        assert result is not None
-        assert "gol" in result["model"].lower()
-        assert result["year"] == 2017
-
-    def test_para_fiat_argo(self):
-        result = _extract_vehicle_info("Para Fiat Argo 2021 funciona?")
-        assert result is not None
-        assert result["brand"] == "fiat"
-
-    def test_cabe_no_fox(self):
-        result = _extract_vehicle_info("Cabe no Fox 2015?")
-        assert result is not None
-        assert result["year"] == 2015
-
-    def test_vw_alias(self):
-        result = _extract_vehicle_info("Serve no VW Gol 2019?")
-        assert result is not None
-        assert result["brand"] == "volkswagen"
-
-    def test_gm_alias(self):
-        result = _extract_vehicle_info("Funciona no GM Onix 2018?")
-        assert result is not None
-        assert result["brand"] == "chevrolet"
-
-    def test_sem_ano(self):
-        result = _extract_vehicle_info("Serve no Gol?")
-        assert result is not None
-        assert result["year"] is None
-
-    def test_pergunta_nao_compatibilidade(self):
-        """Perguntas que NÃO são de compatibilidade devem retornar None."""
-        result = _extract_vehicle_info("Qual a garantia?")
-        assert result is None
+class TestFAQRules:
+    """Testa match de perguntas genéricas com regras FAQ."""
 
     def test_nota_fiscal(self):
-        result = _extract_vehicle_info("Vem com nota fiscal?")
-        assert result is None
+        answer, conf = try_rules_sync("Vem com nota fiscal?")
+        assert answer is not None
+        assert "nota fiscal" in answer.lower()
+        assert conf >= 0.95
+
+    def test_emite_nota(self):
+        answer, _ = try_rules_sync("Emite nota?")
+        assert answer is not None
+
+    def test_garantia(self):
+        answer, conf = try_rules_sync("Qual a garantia desse produto?")
+        assert answer is not None
+        assert "garantia" in answer.lower()
+        assert conf >= 0.90
+
+    def test_defeito(self):
+        answer, _ = try_rules_sync("E se vier com defeito?")
+        assert answer is not None
 
     def test_prazo_entrega(self):
-        result = _extract_vehicle_info("Quanto tempo demora pra chegar?")
-        assert result is None
+        answer, conf = try_rules_sync("Quanto tempo demora pra chegar?")
+        assert answer is not None
+        assert "prazo" in answer.lower() or "entrega" in answer.lower()
+        assert conf >= 0.90
 
-    def test_encaixa_no_palio(self):
-        result = _extract_vehicle_info("Encaixa no Fiat Palio 2014?")
-        assert result is not None
-        assert result["brand"] == "fiat"
-        assert result["year"] == 2014
+    def test_quando_chega(self):
+        answer, _ = try_rules_sync("Quando chega em SP?")
+        assert answer is not None
 
-    def test_meu_carro(self):
-        result = _extract_vehicle_info("Meu carro é um Hyundai HB20 2021, serve?")
-        assert result is not None
-        assert result["brand"] == "hyundai"
-        assert result["year"] == 2021
+    def test_frete(self):
+        answer, _ = try_rules_sync("Quanto custa o frete?")
+        assert answer is not None
+        assert "frete" in answer.lower()
 
-    def test_pra_toyota_corolla(self):
-        result = _extract_vehicle_info("Pra Toyota Corolla 2022 serve?")
-        assert result is not None
-        assert result["brand"] == "toyota"
-        assert result["year"] == 2022
+    def test_frete_gratis(self):
+        answer, _ = try_rules_sync("Tem frete grátis?")
+        assert answer is not None
+
+    def test_parcelamento(self):
+        answer, _ = try_rules_sync("Parcela em quantas vezes?")
+        assert answer is not None
+        assert "pagamento" in answer.lower() or "parcel" in answer.lower()
+
+    def test_aceita_pix(self):
+        answer, _ = try_rules_sync("Aceita pix?")
+        assert answer is not None
+
+    def test_pronta_entrega(self):
+        answer, _ = try_rules_sync("Tem pronta entrega?")
+        assert answer is not None
+
+    def test_estoque(self):
+        answer, _ = try_rules_sync("Tem em estoque?")
+        assert answer is not None
+
+    def test_desconto(self):
+        answer, _ = try_rules_sync("Faz por menos?")
+        assert answer is not None
+
+    def test_negocia(self):
+        answer, _ = try_rules_sync("Negocia o valor?")
+        assert answer is not None
 
 
-# ---------------------------------------------------------------------------
-# Testes de formato de resposta
-# ---------------------------------------------------------------------------
+class TestFAQNonMatch:
+    """Perguntas que NÃO devem ser capturadas pelas regras FAQ
+    (devem ir para a IA — Camada 3)."""
 
-class TestResponseFormat:
-    """Verifica que respostas geradas pela camada de regras seguem o padrão."""
+    def test_customizacao(self):
+        answer, _ = try_rules_sync("Consigo fazer em azul marinho?")
+        assert answer is None
 
-    def test_resposta_positiva_tem_saudacao(self):
-        """Respostas devem começar com 'Olá!'"""
-        # Testaremos isso via mock quando integrarmos
-        pass
+    def test_produto_semelhante(self):
+        answer, _ = try_rules_sync("Tem algo parecido para moto?")
+        assert answer is None
 
-    def test_resposta_dentro_limite(self):
-        """Respostas devem ter no máximo 2000 caracteres."""
-        # Testaremos isso via mock quando integrarmos
-        pass
+    def test_material(self):
+        answer, _ = try_rules_sync("Qual o material desse produto?")
+        assert answer is None
+
+    def test_resistencia(self):
+        answer, _ = try_rules_sync("É resistente ao sol e chuva?")
+        assert answer is None
+
+    def test_tamanho(self):
+        answer, _ = try_rules_sync("Tem em outro tamanho?")
+        assert answer is None
+
+    def test_personalizacao(self):
+        answer, _ = try_rules_sync("Dá pra colocar o logo da minha empresa?")
+        assert answer is None
+
+    def test_encaixa_modelo(self):
+        answer, _ = try_rules_sync("Encaixa no painel do HB20?")
+        assert answer is None
+
+
+class TestFAQResponseFormat:
+    """Verifica formato das respostas FAQ."""
+
+    def test_comeca_com_ola(self):
+        answer, _ = try_rules_sync("Tem nota fiscal?")
+        assert answer.startswith("Olá!")
+
+    def test_termina_acolhedor(self):
+        answer, _ = try_rules_sync("Qual a garantia?")
+        assert "disposição" in answer.lower()
+
+    def test_dentro_do_limite(self):
+        for pergunta in [
+            "Nota fiscal?", "Garantia?", "Frete?",
+            "Parcela?", "Estoque?", "Desconto?",
+        ]:
+            answer, _ = try_rules_sync(pergunta)
+            if answer:
+                assert len(answer) <= 2000, f"Resposta para '{pergunta}' excede 2000 chars"

@@ -3,10 +3,11 @@ Pipeline de resolução — orquestra as 3 camadas.
 
 Ordem:
 1. Cache Semântico (custo zero, ~60% das perguntas)
-2. Regras + BD de Compatibilidade (custo zero, ~25%)
-3. Claude Haiku (custo baixo, ~15%)
+2. Regras FAQ (custo zero, ~20-25%)
+3. Claude Haiku (custo baixo, ~15-20%)
 
 Cada camada tenta resolver. Se conseguir, para. Se não, passa para a próxima.
+Ao final, dispara notificação WhatsApp ao operador.
 """
 
 import logging
@@ -18,6 +19,7 @@ from src.database.models import (
 from src.resolver.cache_layer import try_cache
 from src.resolver.rules_layer import try_rules
 from src.resolver.ai_layer import generate_response
+from src.notifications.whatsapp import notify_draft_ready
 
 logger = logging.getLogger(__name__)
 
@@ -51,17 +53,17 @@ async def resolve_question(
         logger.info(f"[Camada 1] RESOLVIDO via cache (score: {score:.3f})")
 
     # -----------------------------------------------------------------------
-    # Camada 2: Regras + Banco de Dados
+    # Camada 2: Regras FAQ
     # -----------------------------------------------------------------------
     if draft_text is None:
-        logger.info(f"[Camada 2] Tentando regras para pergunta {question.ml_question_id}")
+        logger.info(f"[Camada 2] Tentando regras FAQ para pergunta {question.ml_question_id}")
         rules_answer = await try_rules(question.text, product, db)
 
         if rules_answer:
             draft_text = rules_answer
             layer = ResolutionLayer.RULES
-            confidence = 0.95  # Alta confiança (dados do banco)
-            logger.info(f"[Camada 2] RESOLVIDO via regras")
+            confidence = 0.95
+            logger.info(f"[Camada 2] RESOLVIDO via FAQ")
 
     # -----------------------------------------------------------------------
     # Camada 3: Claude Haiku
@@ -93,5 +95,19 @@ async def resolve_question(
         f"Pergunta {question.ml_question_id} resolvida: "
         f"camada={layer.value}, confiança={confidence:.2f}"
     )
+
+    # -----------------------------------------------------------------------
+    # Notificar operador via WhatsApp
+    # -----------------------------------------------------------------------
+    try:
+        await notify_draft_ready(
+            question_text=question.text,
+            draft_text=draft_text,
+            resolution_layer=layer.value,
+            ml_item_id=question.ml_item_id,
+            confidence=confidence,
+        )
+    except Exception as e:
+        logger.warning(f"Falha na notificação WhatsApp (não-bloqueante): {e}")
 
     return response

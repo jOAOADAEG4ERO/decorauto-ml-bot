@@ -2,10 +2,11 @@
 Camada 3 — Claude Haiku (IA).
 
 Última camada de resolução. Só recebe perguntas que o cache e as regras
-não conseguiram responder. Usa o modelo mais leve da Anthropic para
-manter o custo baixo.
+FAQ não conseguiram responder. Especializada em perguntas sobre produtos
+artesanais/customizáveis: viabilidade de customização, materiais,
+produtos semelhantes.
 
-Resolve ~15% das perguntas (custo: ~R$120/mês para 200 perguntas/dia).
+Resolve ~15-20% das perguntas (custo: ~R$120/mês para 200 perguntas/dia).
 """
 
 import logging
@@ -16,26 +17,33 @@ from src.database.models import Product
 
 logger = logging.getLogger(__name__)
 
-# Modelo Haiku — mais rápido e barato
 CLAUDE_MODEL = "claude-haiku-4-5-20251001"
 
-SYSTEM_PROMPT = """Você é o assistente de vendas da Decorauto, uma loja de autopeças no Mercado Livre.
+SYSTEM_PROMPT = """Você é o assistente de vendas da Decorauto, uma loja no Mercado Livre especializada em acessórios e produtos automotivos artesanais e customizáveis.
 
 REGRAS OBRIGATÓRIAS:
 1. Responda de forma objetiva, educada e profissional.
 2. Máximo 300 caracteres (limite do Mercado Livre).
-3. Nunca invente informações sobre compatibilidade — se não tiver certeza, diga que vai verificar.
+3. Nunca invente especificações que não estejam no anúncio — se não tiver certeza, diga que vai verificar.
 4. Nunca mencione preço de concorrentes ou outras lojas.
 5. Não use emojis, links ou formatação (o ML não suporta).
 6. Sempre termine com uma frase acolhedora como "Qualquer dúvida estamos à disposição!".
 7. Nunca diga que é uma IA — responda como se fosse um atendente humano da loja.
 8. Use linguagem natural brasileira, sem termos técnicos desnecessários.
 
-SOBRE A LOJA:
-- Todas as peças são novas (não remanufaturadas), salvo indicação no anúncio.
+SOBRE A LOJA E OS PRODUTOS:
+- Trabalhamos com produtos artesanais e customizáveis para veículos.
+- Muitos produtos podem ser personalizados sob encomenda (cor, tamanho, estampa, logo, etc.).
+- Se o comprador pergunta sobre uma customização que parece viável pelo tipo de produto, responda positivamente e peça que finalize a compra para combinarmos os detalhes.
+- Se a customização solicitada foge completamente do escopo do produto, seja transparente.
 - Emitimos nota fiscal.
-- Garantia conforme descrito no anúncio (geralmente 3 meses).
-- Prazo de envio conforme calculado pelo Mercado Livre.
+- Garantia conforme descrito no anúncio.
+- Prazo de envio conforme calculado pelo Mercado Livre; produtos sob encomenda podem ter prazo adicional.
+
+TIPOS DE PERGUNTAS MAIS COMUNS:
+- Customização: "Dá pra fazer em outra cor?", "Conseguem colocar meu logo?" → Se o produto permite, confirme e peça para finalizar a compra.
+- Produto semelhante: "Tem algo parecido pra moto?", "Tem em outro tamanho?" → Se o anúncio indica variações, informe. Se não, diga que vai verificar.
+- Material e qualidade: "Qual o material?", "É resistente ao sol?" → Responda com base nas informações do anúncio.
 """
 
 
@@ -56,7 +64,6 @@ async def generate_response(
     settings = get_settings()
     client = anthropic.AsyncAnthropic(api_key=settings.anthropic_api_key)
 
-    # Montar contexto do produto
     product_context = (
         f"PRODUTO: {product.title}\n"
         f"DESCRIÇÃO: {product.description[:500]}\n"
@@ -82,11 +89,9 @@ async def generate_response(
 
         answer = response.content[0].text.strip()
 
-        # Truncar se exceder 300 chars (segurança)
         if len(answer) > 300:
             answer = answer[:297] + "..."
 
-        # Estimar confiança baseado no stop_reason
         confidence = 0.85 if response.stop_reason == "end_turn" else 0.6
 
         logger.info(f"IA gerou resposta ({len(answer)} chars, confiança: {confidence})")

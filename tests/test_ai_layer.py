@@ -1,7 +1,8 @@
 """
 Testes da Camada 3 — Claude Haiku.
 
-Testa o system prompt e a formatação das respostas.
+Testa o system prompt e a formatação das respostas
+para o contexto de produtos artesanais/customizáveis.
 """
 
 import pytest
@@ -29,5 +30,14 @@ class TestSystemPrompt:
     def test_tom_acolhedor(self):
         assert "disposição" in SYSTEM_PROMPT.lower()
 
-    def test_nao_inventar_compatibilidade(self):
-        assert "compatibilidade" in SYSTEM_PROMPT.lower()
+    def test_menciona_customizacao(self):
+        assert "customiz" in SYSTEM_PROMPT.lower()
+
+    def test_menciona_artesanal(self):
+        assert "artesana" in SYSTEM_PROMPT.lower()
+
+    def test_menciona_personalizar(self):
+        assert "personaliz" in SYSTEM_PROMPT.lower()
+
+    def test_menciona_sob_encomenda(self):
+        assert "sob encomenda" in SYSTEM_PROMPT.lower()
